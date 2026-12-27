@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Football Spectrum Hub - 2-Match 9:16 Live Scoreboard</title>
+<style>
+  :root {
+    --panel: rgba(16, 23, 40, 0.96);
+    --header-bg: #111827;
+    --accent: #00e676;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --border: rgba(255, 255, 255, 0.14);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background: radial-gradient(circle at 50% 12%, #182640 0%, #090d16 65%, #05070c 100%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0, 230, 118, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 230, 118, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .stage {
+    position: relative;
+    z-index: 2;
+    width: min(100vw, calc(100dvh * 9 / 16));
+    min-height: 100dvh;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    padding:
+      max(14px, env(safe-area-inset-top))
+      14px
+      calc(116px + env(safe-area-inset-bottom));
+  }
+
+  /* 5-Second Goal Alert Banner */
+  .goal-banner {
+    position: fixed;
+    left: 50%;
+    top: max(18px, env(safe-area-inset-top));
+    z-index: 1200;
+    width: min(92vw, 410px);
+    transform: translate(-50%, -180%);
+    opacity: 0;
+    pointer-events: none;
+    border-radius: 16px;
+    padding: 14px 18px;
+    background: linear-gradient(135deg, #00e676 0%, #009e52 55%, #0b0f19 100%);
+    border: 2px solid #ffffff;
+    box-shadow: 0 18px 44px rgba(0, 230, 118, 0.45);
+    text-align: center;
+    color: #05070c;
+  }
+
+  .goal-banner.active {
+    animation: goalAlert5s 5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .goal-kicker {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+  }
+
+  .goal-team {
+    font-size: clamp(22px, 6.8vw, 32px);
+    font-weight: 900;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .goal-meta {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background: #090d16;
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @keyframes goalAlert5s {
+    0% { opacity: 0; transform: translate(-50%, -180%) scale(0.92); }
+    10% { opacity: 1; transform: translate(-50%, 0%) scale(1.03); }
+    16%, 84% { opacity: 1; transform: translate(-50%, 0%) scale(1); }
+    90% { opacity: 1; transform: translate(-50%, -10%) scale(0.98); }
+    100% { opacity: 0; transform: translate(-50%, -180%) scale(0.94); }
+  }
+
+  /* Header */
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgba(11, 15, 25, 0.94);
+    border: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .brand-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #05070c;
+    font-weight: 900;
+    font-size: 17px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .brand-title {
+    font-size: clamp(14px, 3.9vw, 19px);
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .live-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid rgba(239, 68, 68, 0.7);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: pulse 1.3s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.82); }
+  }
+
+  /* Match Cards */
+  .matches-stack {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48);
+  }
+
+  .card-header {
+    background: var(--header-bg);
+    padding: 11px 14px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .match-body {
+    padding: 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .clock-wrap { text-align: center; }
+
+  .clock {
+    display: inline-block;
+    background: rgba(0, 230, 118, 0.14);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-size: clamp(26px, 7.5vw, 36px);
+    font-weight: 900;
+    padding: 6px 22px;
+    border-radius: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scoreboard {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+
+  .team-name {
+    font-size: clamp(15px, 4.4vw, 22px);
+    font-weight: 800;
+    text-transform: uppercase;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+
+  .score-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #0f172a;
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+    font-size: clamp(30px, 9vw, 46px);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.25s ease, border-color 0.25s ease;
+  }
+
+  .score-box.flash {
+    border-color: var(--accent);
+    transform: scale(1.06);
+  }
+
+  .score-sep { color: var(--accent); }
+
+  .match-meta {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .stat-pill {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 6px;
+    text-align: center;
+  }
+
+  .stat-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+
+  .stat-val {
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  /* Ticker */
+  .ticker-bar {
+    min-height: 44px;
+    background: #080c14;
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .ticker-label {
+    background: var(--accent);
+    color: #05070c;
+    font-weight: 900;
+    font-size: 11px;
+    padding: 0 12px;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .ticker-track {
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+    padding-left: 100%;
+    animation: scroll 22s linear infinite;
+  }
+
+  @keyframes scroll {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* Always-reachable Touch Controls */
+  .ctrl-fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 9999;
+    min-height: 52px;
+    padding: 0 20px;
+    border-radius: 999px;
+    border: 2px solid #05070c;
+    background: var(--accent);
+    color: #05070c;
+    font-weight: 900;
+    font-size: 14px;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    touch-action: manipulation;
+  }
+
+  .ctrl-fab.hidden-ui { display: none; }
+
+  .controls {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    max-width: 440px;
+    margin: 0 auto;
+    max-height: 72dvh;
+    overflow-y: auto;
+    z-index: 9998;
+    background: rgba(15, 23, 42, 0.99);
+    border: 2px solid var(--accent);
+    border-radius: 16px;
+    padding: 14px;
+    display: none;
+    gap: 8px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.8);
+  }
+
+  .controls.open { display: grid; }
+
+  .ctrl-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .controls h4 {
+    color: var(--accent);
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+
+  .save-note {
+    font-size: 11px;
+    color: var(--accent);
+    min-height: 16px;
+    font-weight: 700;
+  }
+
+  .match-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  .ctrl-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .ctrl-row-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .controls input {
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0b0f19;
+    color: var(--text);
+    font-size: 15px;
+    width: 100%;
+  }
+
+  .controls button {
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #1e293b;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .controls button.primary,
+  .controls button.tab-active {
+    background: var(--accent);
+    color: #05070c;
+    border-color: var(--accent);
+  }
+
+  .controls button.toggle-on {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+</style>
+</head>
+<body>
+  <div class="goal-banner" id="goalBanner" role="status" aria-live="polite">
+    <div class="goal-kicker">GOAL ALERT</div>
+    <div class="goal-team" id="goalTeam">TEAM</div>
+    <div class="goal-meta" id="goalMeta">0 - 0 • 00'</div>
+  </div>
+
+  <div class="stage">
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge">FS</div>
+        <div class="brand-title">Football Spectrum Hub</div>
+      </div>
+      <div class="live-pill">
+        <span class="dot"></span>
+        <span>LIVE</span>
+      </div>
+    </header>
+
+    <main class="matches-stack">
+      <!-- MATCH 1 -->
+      <section class="card" id="card1">
+        <div class="card-header">
+          <span id="m1Comp">PREMIER LEAGUE • MATCH 1</span>
+          <span id="m1Status">IN PLAY</span>
+        </div>
+        <div class="match-body">
+          <div class="clock-wrap">
+            <div class="clock" id="m1Clock">00:00</div>
+          </div>
+          <div class="scoreboard">
+            <div class="team-name" id="m1Home">COVENTRY CITY</div>
+            <div class="score-box" id="m1ScoreBox">
+              <span id="m1Hs">0</span>
+              <span class="score-sep">-</span>
+              <span id="m1As">0</span>
+            </div>
+            <div class="team-name" id="m1Away">CHELSEA</div>
+          </div>
+          <div class="match-meta">
+            <div class="stat-pill">
+              <div class="stat-label">Possession</div>
+              <div class="stat-val" id="m1Poss">50-50</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Shots</div>
+              <div class="stat-val" id="m1Shots">0-0</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Corners</div>
+              <div class="stat-val" id="m1Corners">0-0</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MATCH 2 -->
+      <section class="card" id="card2">
+        <div class="card-header">
+          <span id="m2Comp">PREMIER LEAGUE • MATCH 2</span>
+          <span id="m2Status">IN PLAY</span>
+        </div>
+        <div class="match-body">
+          <div class="clock-wrap">
+            <div class="clock" id="m2Clock">00:00</div>
+          </div>
+          <div class="scoreboard">
+            <div class="team-name" id="m2Home">MAN UNITED</div>
+            <div class="score-box" id="m2ScoreBox">
+              <span id="m2Hs">0</span>
+              <span class="score-sep">-</span>
+              <span id="m2As">0</span>
+            </div>
+            <div class="team-name" id="m2Away">NOTTM FOREST</div>
+          </div>
+          <div class="match-meta">
+            <div class="stat-pill">
+              <div class="stat-label">Possession</div>
+              <div class="stat-val" id="m2Poss">50-50</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Shots</div>
+              <div class="stat-val" id="m2Shots">0-0</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Corners</div>
+              <div class="stat-val" id="m2Corners">0-0</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="ticker-bar">
+      <div class="ticker-label">LIVE</div>
+      <div class="ticker-track" id="tickerText">
+        Football Spectrum Hub • Live Double-Header Scoreboard • Comment your FT predictions!
+      </div>
+    </footer>
+  </div>
+
+  <button class="ctrl-fab" id="ctrlFab" type="button" onclick="toggleDrawer()">Controls</button>
+
+  <div class="controls" id="controls">
+    <div class="ctrl-top">
+      <h4>2-Match Controls</h4>
+      <button type="button" onclick="toggleDrawer()" style="min-height:32px;padding:2px 10px;">Close</button>
+    </div>
+    <div class="match-tabs">
+      <button id="tab1" class="tab-active" type="button" onclick="selectMatch(1)">Edit Match 1</button>
+      <button id="tab2" type="button" onclick="selectMatch(2)">Edit Match 2</button>
+    </div>
+
+    <div class="ctrl-row">
+      <input id="inHome" placeholder="Home Team" />
+      <input id="inAway" placeholder="Away Team" />
+    </div>
+    <div class="ctrl-row">
+      <input id="inStatus" placeholder="Status (IN PLAY/HT/FT)" />
+      <input id="inClock" type="text" inputmode="numeric" placeholder="Time (e.g. 45:00 or 45)" />
+    </div>
+    <div class="ctrl-row">
+      <button class="primary" id="setTimeBtn" type="button" onclick="setCustomClock()">Set Time</button>
+      <button type="button" onclick="applyDetails()">Save Names/Stats</button>
+    </div>
+
+    <div class="ctrl-row-3">
+      <button class="primary" type="button" onclick="stepScore('home', 1, true)">+1 Home</button>
+      <button type="button" onclick="stepScore('home', -1, false)">-1 Home</button>
+      <button type="button" onclick="addMinute()">+1 Min</button>
+    </div>
+    <div class="ctrl-row-3">
+      <button class="primary" type="button" onclick="stepScore('away', 1, true)">+1 Away</button>
+      <button type="button" onclick="stepScore('away', -1, false)">-1 Away</button>
+      <button type="button" onclick="resetClock()">Reset 00:00</button>
+    </div>
+
+    <div class="ctrl-row-3">
+      <input id="inPoss" placeholder="Poss" />
+      <input id="inShots" placeholder="Shots" />
+      <input id="inCorners" placeholder="Corners" />
+    </div>
+
+    <div class="ctrl-row">
+      <button class="primary" type="button" onclick="toggleClock()" id="clockBtn">Start Clock</button>
+      <button class="toggle-on" id="chimeBtn" type="button" onclick="toggleChime()">Chime: ON</button>
+    </div>
+    <div class="ctrl-row">
+      <button type="button" onclick="resetAllSaved()">Reset All Saved</button>
+      <div class="save-note" id="saveNote">Saved locally</div>
+    </div>
+  </div>
+
+<script>
+  const STORAGE_KEY = "fsh_2match_state_v1";
+
+  const defaultState = {
+    active: 1,
+    chimeEnabled: true,
+    1: { home: "COVENTRY CITY", away: "CHELSEA", hs: 0, as: 0, sec: 0, status: "IN PLAY", poss: "50-50", shots: "0-0", corners: "0-0", running: false },
+    2: { home: "MAN UNITED", away: "NOTTM FOREST", hs: 0, as: 0, sec: 0, status: "IN PLAY", poss: "50-50", shots: "0-0", corners: "0-0", running: false }
+  };
+
+  let state = JSON.parse(JSON.stringify(defaultState));
+  const timers = { 1: null, 2: null };
+  let goalTimeout = null;
+  let audioCtx = null;
+
+  function showNote(msg) {
+    const el = document.getElementById("saveNote");
+    if (el) el.textContent = msg;
+  }
+
+  function saveState() {
+    try {
+      const payload = {
+        active: state.active,
+        chimeEnabled: state.chimeEnabled,
+        1: { ...state[1], timer: undefined },
+        2: { ...state[2], timer: undefined }
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      showNote("Saved");
+    } catch (_) {
+      showNote("Memory only");
+    }
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      state.active = saved.active === 2 ? 2 : 1;
+      state.chimeEnabled = saved.chimeEnabled !== false;
+      [1, 2].forEach(id => {
+        if (saved[id]) {
+          state[id] = { ...defaultState[id], ...saved[id], running: false };
+        }
+      });
+    } catch (_) {}
+  }
+
+  function fmt(sec) {
+    const safe = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = String(Math.floor(safe / 60)).padStart(2, "0");
+    const s = String(safe % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function parseClock(val) {
+    if (!val) return 0;
+    const clean = String(val).trim().replace(".", ":");
+    if (clean.includes(":")) {
+      const parts = clean.split(":");
+      const m = parseInt(parts[0], 10);
+      const s = parseInt(parts[1], 10);
+      if (!Number.isNaN(m) && !Number.isNaN(s)) {
+        return Math.max(0, m * 60 + Math.min(59, Math.max(0, s)));
+      }
+    }
+    const mins = parseInt(clean, 10);
+    return Number.isNaN(mins) ? 0 : Math.max(0, mins * 60);
+  }
+
+  function renderMatch(id) {
+    const m = state[id];
+    const p = `m${id}`;
+    document.getElementById(`${p}Home`).textContent = m.home;
+    document.getElementById(`${p}Away`).textContent = m.away;
+    document.getElementById(`${p}Hs`).textContent = String(m.hs);
+    document.getElementById(`${p}As`).textContent = String(m.as);
+    document.getElementById(`${p}Clock`).textContent = fmt(m.sec);
+    document.getElementById(`${p}Status`).textContent = m.status;
+    document.getElementById(`${p}Poss`).textContent = m.poss;
+    document.getElementById(`${p}Shots`).textContent = m.shots;
+    document.getElementById(`${p}Corners`).textContent = m.corners;
+  }
+
+  function loadInputs(id) {
+    const m = state[id];
+    document.getElementById("inHome").value = m.home;
+    document.getElementById("inAway").value = m.away;
+    document.getElementById("inStatus").value = m.status;
+    document.getElementById("inClock").value = fmt(m.sec);
+    document.getElementById("inPoss").value = m.poss;
+    document.getElementById("inShots").value = m.shots;
+    document.getElementById("inCorners").value = m.corners;
+    document.getElementById("clockBtn").textContent = timers[id] ? "Pause Clock" : "Start Clock";
+    const chimeBtn = document.getElementById("chimeBtn");
+    chimeBtn.textContent = state.chimeEnabled ? "Chime: ON" : "Chime: OFF";
+    chimeBtn.classList.toggle("toggle-on", state.chimeEnabled);
+  }
+
+  function selectMatch(id) {
+    state.active = id;
+    document.getElementById("tab1").classList.toggle("tab-active", id === 1);
+    document.getElementById("tab2").classList.toggle("tab-active", id === 2);
+    loadInputs(id);
+    saveState();
+  }
+
+  function applyDetails() {
+    const m = state[state.active];
+    m.home = (document.getElementById("inHome").value || "HOME").toUpperCase();
+    m.away = (document.getElementById("inAway").value || "AWAY").toUpperCase();
+    m.status = (document.getElementById("inStatus").value || "IN PLAY").toUpperCase();
+    m.poss = document.getElementById("inPoss").value || "50-50";
+    m.shots = document.getElementById("inShots").value || "0-0";
+    m.corners = document.getElementById("inCorners").value || "0-0";
+    renderMatch(state.active);
+    saveState();
+  }
+
+  function setCustomClock() {
+    const id = state.active;
+    const m = state[id];
+    const raw = document.getElementById("inClock").value;
+    m.sec = parseClock(raw);
+    document.getElementById("inClock").value = fmt(m.sec);
+    renderMatch(id);
+    saveState();
+    showNote(`Saved ${fmt(m.sec)}`);
+  }
+
+  function addMinute() {
+    const id = state.active;
+    const m = state[id];
+    m.sec += 60;
+    document.getElementById("inClock").value = fmt(m.sec);
+    renderMatch(id);
+    saveState();
+  }
+
+  function resetClock() {
+    const id = state.active;
+    const m = state[id];
+    m.sec = 0;
+    document.getElementById("inClock").value = "00:00";
+    renderMatch(id);
+    saveState();
+  }
+
+  function startTimer(id) {
+    if (timers[id]) clearInterval(timers[id]);
+    state[id].running = true;
+    timers[id] = setInterval(() => {
+      state[id].sec++;
+      document.getElementById(`m${id}Clock`).textContent = fmt(state[id].sec);
+      if (state[id].sec % 5 === 0) saveState();
+    }, 1000);
+  }
+
+  function stopTimer(id) {
+    if (timers[id]) {
+      clearInterval(timers[id]);
+      timers[id] = null;
+    }
+    state[id].running = false;
+    saveState();
+  }
+
+  function toggleClock() {
+    const id = state.active;
+    if (timers[id]) {
+      stopTimer(id);
+      document.getElementById("clockBtn").textContent = "Start Clock";
+    } else {
+      startTimer(id);
+      document.getElementById("clockBtn").textContent = "Pause Clock";
+    }
+  }
+
+  function playGoalChime() {
+    if (!state.chimeEnabled) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + i * 0.09);
+      gain.gain.setValueAtTime(0.001, now + i * 0.09);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.09 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.09 + 0.32);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.35);
+    });
+  }
+
+  function triggerGoalAlert(id, teamName) {
+    const m = state[id];
+    const banner = document.getElementById("goalBanner");
+    const box = document.getElementById(`m${id}ScoreBox`);
+    const min = String(Math.floor(m.sec / 60)).padStart(2, "0");
+
+    document.getElementById("goalTeam").textContent = teamName;
+    document.getElementById("goalMeta").textContent = `${m.hs} - ${m.as} • ${min}'`;
+
+    banner.classList.remove("active");
+    box.classList.remove("flash");
+    void banner.offsetWidth;
+    banner.classList.add("active");
+    box.classList.add("flash");
+    playGoalChime();
+
+    clearTimeout(goalTimeout);
+    goalTimeout = setTimeout(() => {
+      banner.classList.remove("active");
+      box.classList.remove("flash");
+    }, 5000);
+  }
+
+  function stepScore(side, delta, celebrate) {
+    const id = state.active;
+    const m = state[id];
+    if (side === "home") m.hs = Math.max(0, m.hs + delta);
+    else m.as = Math.max(0, m.as + delta);
+    renderMatch(id);
+    saveState();
+    if (celebrate && delta > 0) {
+      triggerGoalAlert(id, side === "home" ? m.home : m.away);
+    }
+  }
+
+  function toggleChime() {
+    state.chimeEnabled = !state.chimeEnabled;
+    const btn = document.getElementById("chimeBtn");
+    btn.textContent = state.chimeEnabled ? "Chime: ON" : "Chime: OFF";
+    btn.classList.toggle("toggle-on", state.chimeEnabled);
+    saveState();
+  }
+
+  function toggleDrawer() {
+    document.getElementById("controls").classList.toggle("open");
+  }
+
+  function resetAllSaved() {
+    stopTimer(1);
+    stopTimer(2);
+    localStorage.removeItem(STORAGE_KEY);
+    state = JSON.parse(JSON.stringify(defaultState));
+    renderMatch(1);
+    renderMatch(2);
+    selectMatch(1);
+    showNote("Reset complete");
+  }
+
+  const p = new URLSearchParams(window.location.search);
+  if (p.get("controls") === "0") {
+    document.getElementById("ctrlFab").classList.add("hidden-ui");
+  }
+
+  loadState();
+  renderMatch(1);
+  renderMatch(2);
+  document.getElementById("tab1").classList.toggle("tab-active", state.active === 1);
+  document.getElementById("tab2").classList.toggle("tab-active", state.active === 2);
+  loadInputs(state.active);
+</script>
+</body>
+</html>
