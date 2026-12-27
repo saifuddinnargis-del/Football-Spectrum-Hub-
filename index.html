@@ -39,7 +39,7 @@
   .stage {
     position: relative;
     z-index: 2;
-    width: min(100vw, calc(100dvh * 9 / 16));
+    width: min(100vw, max(360px, calc(100dvh * 9 / 16)));
     min-height: 100dvh;
     margin: 0 auto;
     display: flex;
@@ -444,6 +444,64 @@
     border-color: var(--accent);
     color: var(--accent);
   }
+
+  /* Responsive fixes: keep team names readable and prevent score boxes
+     from squeezing the two team columns on narrow 9:16 phone screens. */
+  .stage {
+    justify-content: flex-start;
+    gap: 14px;
+  }
+
+  .matches-stack {
+    margin-top: clamp(42px, 10vh, 112px);
+    gap: 14px;
+  }
+
+  .scoreboard {
+    grid-template-columns: minmax(0, 1fr) minmax(88px, auto) minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .team-name {
+    min-width: 0;
+    font-size: clamp(11px, 3.35vw, 18px);
+    line-height: 1.15;
+    word-break: normal;
+    overflow-wrap: normal;
+    hyphens: none;
+  }
+
+  .score-box {
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: clamp(26px, 7.2vw, 40px);
+    white-space: nowrap;
+  }
+
+  .match-body {
+    padding: 16px 12px;
+    gap: 14px;
+  }
+
+  .card-header {
+    font-size: 11px;
+  }
+
+  .ticker-bar {
+    margin-top: auto;
+  }
+
+  @media (max-width: 360px) {
+    .stage { padding-left: 10px; padding-right: 10px; }
+    .match-meta { gap: 5px; }
+    .stat-pill { padding: 8px 3px; }
+    .stat-label { font-size: 9px; }
+    .stat-val { font-size: 12px; }
+    .scoreboard { grid-template-columns: minmax(0, 1fr) minmax(78px, auto) minmax(0, 1fr); }
+    .score-box { padding: 7px 8px; font-size: 25px; }
+    .team-name { font-size: 11px; }
+  }
+
 </style>
 </head>
 <body>
@@ -595,12 +653,17 @@
     </div>
     <div class="ctrl-row">
       <button type="button" onclick="resetAllSaved()">Reset All Saved</button>
-      <div class="save-note" id="saveNote">Saved locally</div>
+      <div class="save-note" id="saveNote">Connecting...</div>
     </div>
   </div>
 
 <script>
+  // PASTE your full databaseURL between the quotes (Firebase > Project settings > Config)
+  const DATABASE_URL = "https://football-spectrum-hub-default-rtdb.asia-southeast1.firebasedatabase.app";
+
   const STORAGE_KEY = "fsh_2match_state_v1";
+  const DB = DATABASE_URL.trim().replace(/\/+$/, "");
+  const ONLINE = DB.startsWith("https://");
 
   const defaultState = {
     active: 1,
@@ -632,6 +695,72 @@
     } catch (_) {
       showNote("Memory only");
     }
+  }
+
+  async function pushMatch(id) {
+    saveState();
+    if (!ONLINE) { showNote("Not synced: add database URL"); return; }
+    showNote("Sending...");
+    try {
+      const res = await fetch(`${DB}/scoreboard/m${id}.json`, {
+        method: "PUT",
+        body: JSON.stringify(state[id])
+      });
+      showNote(res.ok ? "Synced" : "Blocked: check database rules");
+    } catch (_) {
+      showNote("Not synced: check internet or URL");
+    }
+  }
+
+  function liveSec(m) {
+    if (!m.running || !m.startedAt) return m.sec;
+    return m.sec + Math.max(0, Math.floor((Date.now() - m.startedAt) / 1000));
+  }
+
+  let firstSync = true;
+
+  function applyRemote(data) {
+    if (data) {
+      [1, 2].forEach(id => {
+        const r = data[`m${id}`];
+        if (!r) return;
+        const old = state[id];
+        const next = { ...defaultState[id], ...r };
+        const homeGoal = next.hs > old.hs;
+        const awayGoal = next.as > old.as;
+        state[id] = next;
+        runTicker(id);
+        renderMatch(id);
+        if (!firstSync && (homeGoal || awayGoal)) {
+          triggerGoalAlert(id, homeGoal ? next.home : next.away);
+        }
+      });
+      const typing = document.activeElement && document.activeElement.tagName === "INPUT";
+      if (!typing) loadInputs(state.active);
+      saveState();
+    }
+    firstSync = false;
+  }
+
+  async function pullAll() {
+    try {
+      const res = await fetch(`${DB}/scoreboard.json`, { cache: "no-store" });
+      if (res.ok) applyRemote(await res.json());
+      else showNote("Blocked: check database rules");
+    } catch (_) {
+      showNote("Offline");
+    }
+  }
+
+  function startSync() {
+    if (!ONLINE) { showNote("Not synced: add database URL"); return; }
+    pullAll();
+    if (window.EventSource) {
+      const stream = new EventSource(`${DB}/scoreboard.json`);
+      stream.addEventListener("put", pullAll);
+      stream.addEventListener("patch", pullAll);
+    }
+    setInterval(pullAll, 5000); // backup if the live stream drops
   }
 
   function loadState() {
@@ -678,7 +807,7 @@
     document.getElementById(`${p}Away`).textContent = m.away;
     document.getElementById(`${p}Hs`).textContent = String(m.hs);
     document.getElementById(`${p}As`).textContent = String(m.as);
-    document.getElementById(`${p}Clock`).textContent = fmt(m.sec);
+    document.getElementById(`${p}Clock`).textContent = fmt(liveSec(m));
     document.getElementById(`${p}Status`).textContent = m.status;
     document.getElementById(`${p}Poss`).textContent = m.poss;
     document.getElementById(`${p}Shots`).textContent = m.shots;
@@ -690,11 +819,11 @@
     document.getElementById("inHome").value = m.home;
     document.getElementById("inAway").value = m.away;
     document.getElementById("inStatus").value = m.status;
-    document.getElementById("inClock").value = fmt(m.sec);
+    document.getElementById("inClock").value = fmt(liveSec(m));
     document.getElementById("inPoss").value = m.poss;
     document.getElementById("inShots").value = m.shots;
     document.getElementById("inCorners").value = m.corners;
-    document.getElementById("clockBtn").textContent = timers[id] ? "Pause Clock" : "Start Clock";
+    document.getElementById("clockBtn").textContent = state[id].running ? "Pause Clock" : "Start Clock";
     const chimeBtn = document.getElementById("chimeBtn");
     chimeBtn.textContent = state.chimeEnabled ? "Chime: ON" : "Chime: OFF";
     chimeBtn.classList.toggle("toggle-on", state.chimeEnabled);
@@ -717,7 +846,7 @@
     m.shots = document.getElementById("inShots").value || "0-0";
     m.corners = document.getElementById("inCorners").value || "0-0";
     renderMatch(state.active);
-    saveState();
+    pushMatch(state.active);
   }
 
   function setCustomClock() {
@@ -725,10 +854,10 @@
     const m = state[id];
     const raw = document.getElementById("inClock").value;
     m.sec = parseClock(raw);
+    if (m.running) m.startedAt = Date.now();
     document.getElementById("inClock").value = fmt(m.sec);
     renderMatch(id);
-    saveState();
-    showNote(`Saved ${fmt(m.sec)}`);
+    pushMatch(id);
   }
 
   function addMinute() {
@@ -737,40 +866,50 @@
     m.sec += 60;
     document.getElementById("inClock").value = fmt(m.sec);
     renderMatch(id);
-    saveState();
+    pushMatch(id);
   }
 
   function resetClock() {
     const id = state.active;
     const m = state[id];
     m.sec = 0;
+    if (m.running) m.startedAt = Date.now();
     document.getElementById("inClock").value = "00:00";
     renderMatch(id);
-    saveState();
+    pushMatch(id);
   }
 
-  function startTimer(id) {
-    if (timers[id]) clearInterval(timers[id]);
-    state[id].running = true;
-    timers[id] = setInterval(() => {
-      state[id].sec++;
-      document.getElementById(`m${id}Clock`).textContent = fmt(state[id].sec);
-      if (state[id].sec % 5 === 0) saveState();
-    }, 1000);
-  }
-
-  function stopTimer(id) {
-    if (timers[id]) {
+  function runTicker(id) {
+    if (state[id].running && !timers[id]) {
+      timers[id] = setInterval(() => {
+        document.getElementById(`m${id}Clock`).textContent = fmt(liveSec(state[id]));
+      }, 250);
+    } else if (!state[id].running && timers[id]) {
       clearInterval(timers[id]);
       timers[id] = null;
     }
+  }
+
+  function startTimer(id) {
+    state[id].running = true;
+    state[id].startedAt = Date.now();
+    runTicker(id);
+    renderMatch(id);
+    pushMatch(id);
+  }
+
+  function stopTimer(id) {
+    state[id].sec = liveSec(state[id]);
     state[id].running = false;
-    saveState();
+    state[id].startedAt = 0;
+    runTicker(id);
+    renderMatch(id);
+    pushMatch(id);
   }
 
   function toggleClock() {
     const id = state.active;
-    if (timers[id]) {
+    if (state[id].running) {
       stopTimer(id);
       document.getElementById("clockBtn").textContent = "Start Clock";
     } else {
@@ -806,7 +945,7 @@
     const m = state[id];
     const banner = document.getElementById("goalBanner");
     const box = document.getElementById(`m${id}ScoreBox`);
-    const min = String(Math.floor(m.sec / 60)).padStart(2, "0");
+    const min = String(Math.floor(liveSec(m) / 60)).padStart(2, "0");
 
     document.getElementById("goalTeam").textContent = teamName;
     document.getElementById("goalMeta").textContent = `${m.hs} - ${m.as} • ${min}'`;
@@ -831,7 +970,7 @@
     if (side === "home") m.hs = Math.max(0, m.hs + delta);
     else m.as = Math.max(0, m.as + delta);
     renderMatch(id);
-    saveState();
+    pushMatch(id);
     if (celebrate && delta > 0) {
       triggerGoalAlert(id, side === "home" ? m.home : m.away);
     }
@@ -857,7 +996,8 @@
     renderMatch(1);
     renderMatch(2);
     selectMatch(1);
-    showNote("Reset complete");
+    pushMatch(1);
+    pushMatch(2);
   }
 
   const p = new URLSearchParams(window.location.search);
@@ -871,50 +1011,7 @@
   document.getElementById("tab1").classList.toggle("tab-active", state.active === 1);
   document.getElementById("tab2").classList.toggle("tab-active", state.active === 2);
   loadInputs(state.active);
+  startSync();
 </script>
-
-<!-- Firebase connection for Football Spectrum Hub -->
-<div id="firebase-status">Connecting to Firebase...</div>
-
-<script type="module">
-  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
-  import {
-    getDatabase,
-    ref,
-    onValue
-  } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
-
-  const firebaseConfig = {
-    apiKey: "AIzaSyDNnBJKJ5mwM8JooIbr3kWhuJSIKx9EJRE",
-    authDomain: "football-spectrum-hub.firebaseapp.com",
-    databaseURL: "https://football-spectrum-hub-default-rtdb.asia-southeast1.firebasedatabase.app",
-    projectId: "football-spectrum-hub",
-    storageBucket: "football-spectrum-hub.firebasestorage.app",
-    messagingSenderId: "715998487961",
-    appId: "1:715998487961:web:af595e703a18c274755f08"
-  };
-
-  const app = initializeApp(firebaseConfig);
-  const database = getDatabase(app);
-
-  const status = document.getElementById("firebase-status");
-
-  onValue(
-    ref(database, ".info/connected"),
-    (snapshot) => {
-      status.textContent = snapshot.val()
-        ? "Firebase Connected Successfully!"
-        : "Connecting to Firebase...";
-    },
-    (error) => {
-      status.textContent = "Firebase connection error: " + error.message;
-    }
-  );
-
-  // Make Firebase available to other website scripts
-  window.firebaseApp = app;
-  window.firebaseDatabase = database;
-</script>
-
 </body>
 </html>
